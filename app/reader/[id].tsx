@@ -7,6 +7,7 @@ import React, {
   type ComponentRef,
 } from 'react';
 import {
+  AccessibilityInfo,
   View,
   Image,
   StyleSheet,
@@ -23,6 +24,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useKeepAwake } from 'expo-keep-awake';
 import Animated, {
+  Easing,
   useSharedValue,
   useAnimatedStyle,
   withTiming,
@@ -76,6 +78,13 @@ const MARGIN_MAP: Record<ReaderSettings['marginSize'], number> = {
 const VIEWABILITY_CONFIG = {
   itemVisiblePercentThreshold: 15,
 };
+
+const CHROME_AUTO_HIDE_DELAY_MS = 3000;
+const CHROME_SHOW_DURATION_MS = 280;
+const CHROME_MANUAL_HIDE_DURATION_MS = 260;
+const CHROME_AUTO_HIDE_DURATION_MS = 440;
+const SCROLL_HIDE_THRESHOLD = 40;
+const SCROLL_SHOW_THRESHOLD = 24;
 
 interface ParagraphRowProps {
   text: string;
@@ -241,14 +250,19 @@ export default function ReaderScreen() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [readingProgress, setReadingProgress] = useState(0);
   const [isChromeVisible, setIsChromeVisible] = useState(true);
+  const [reduceMotion, setReduceMotion] = useState(false);
 
   const chromeValue = useSharedValue(1);
   const progressShared = useSharedValue(0);
   const readerBlurTargetRef = useRef<ComponentRef<typeof BlurTargetView>>(null);
   const isChromeVisibleRef = useRef(true);
+  const autoHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hideReasonRef = useRef<'auto' | 'manual'>('auto');
   const bookIdRef = useRef<string | null>(null);
   const chapterNumRef = useRef(1);
   const lastScrollY = useRef(0);
+  const scrollAnchorYRef = useRef(0);
+  const scrollDirectionRef = useRef<'up' | 'down' | null>(null);
   const progressRef = useRef(0);
   const topParagraphRef = useRef(Number.isNaN(initialParaNum) ? 0 : initialParaNum);
   const lastSavedAtRef = useRef(0);
@@ -281,10 +295,98 @@ export default function ReaderScreen() {
     return Math.max(1, Math.round(words / 160));
   }, [currentChapter]);
 
+  const reduceMotionSV = useSharedValue(false);
+  const isAnySheetOpen =
+    showTocModal || showSettingsModal || Boolean(actionParagraph);
+  const isReaderReady = !isLoading && Boolean(currentChapter);
+
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
+      if (active) setReduceMotion(Boolean(enabled));
+    });
+    const sub = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      (enabled) => setReduceMotion(Boolean(enabled))
+    );
+    return () => {
+      active = false;
+      sub?.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    reduceMotionSV.set(reduceMotion);
+  }, [reduceMotion, reduceMotionSV]);
+
+  const clearAutoHideTimer = useCallback(() => {
+    if (autoHideTimerRef.current) {
+      clearTimeout(autoHideTimerRef.current);
+      autoHideTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleAutoHide = useCallback(() => {
+    clearAutoHideTimer();
+    if (!isReaderReady || isAnySheetOpen || !isChromeVisibleRef.current) {
+      return;
+    }
+    autoHideTimerRef.current = setTimeout(() => {
+      autoHideTimerRef.current = null;
+      if (!isChromeVisibleRef.current) return;
+      hideReasonRef.current = 'auto';
+      isChromeVisibleRef.current = false;
+      setIsChromeVisible(false);
+    }, CHROME_AUTO_HIDE_DELAY_MS);
+  }, [clearAutoHideTimer, isAnySheetOpen, isReaderReady]);
+
   useEffect(() => {
     isChromeVisibleRef.current = isChromeVisible;
-    chromeValue.set(withTiming(isChromeVisible ? 1 : 0, { duration: 190 }));
-  }, [isChromeVisible, chromeValue]);
+    if (reduceMotion) {
+      chromeValue.set(
+        withTiming(isChromeVisible ? 1 : 0, {
+          duration: isChromeVisible ? 120 : 160,
+        })
+      );
+      return;
+    }
+
+    if (isChromeVisible) {
+      chromeValue.set(
+        withTiming(1, {
+          duration: CHROME_SHOW_DURATION_MS,
+          easing: Easing.out(Easing.cubic),
+        })
+      );
+    } else {
+      const isAuto = hideReasonRef.current === 'auto';
+      chromeValue.set(
+        withTiming(0, {
+          duration: isAuto
+            ? CHROME_AUTO_HIDE_DURATION_MS
+            : CHROME_MANUAL_HIDE_DURATION_MS,
+          easing: isAuto
+            ? Easing.inOut(Easing.cubic)
+            : Easing.out(Easing.cubic),
+        })
+      );
+    }
+  }, [isChromeVisible, reduceMotion, chromeValue]);
+
+  useEffect(() => {
+    if (isChromeVisible && isReaderReady && !isAnySheetOpen) {
+      scheduleAutoHide();
+    } else {
+      clearAutoHideTimer();
+    }
+    return clearAutoHideTimer;
+  }, [
+    isChromeVisible,
+    isReaderReady,
+    isAnySheetOpen,
+    scheduleAutoHide,
+    clearAutoHideTimer,
+  ]);
 
   useEffect(() => {
     bookIdRef.current = currentBook?.id ?? null;
@@ -295,15 +397,33 @@ export default function ReaderScreen() {
     width: `${progressShared.value}%`,
   }));
 
-  const headerAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - chromeValue.value) * -110 }],
-    opacity: chromeValue.value,
-  }));
+  const headerAnimatedStyle = useAnimatedStyle(() => {
+    const v = chromeValue.value;
+    if (reduceMotionSV.value) {
+      return { opacity: v };
+    }
+    return {
+      opacity: v,
+      transform: [
+        { translateY: (1 - v) * -24 },
+        { scale: 0.97 + v * 0.03 },
+      ],
+    };
+  });
 
-  const pillAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - chromeValue.value) * 120 }],
-    opacity: chromeValue.value,
-  }));
+  const pillAnimatedStyle = useAnimatedStyle(() => {
+    const v = chromeValue.value;
+    if (reduceMotionSV.value) {
+      return { opacity: v };
+    }
+    return {
+      opacity: v,
+      transform: [
+        { translateY: (1 - v) * 28 },
+        { scale: 0.94 + v * 0.06 },
+      ],
+    };
+  });
 
   useEffect(() => {
     StorageService.getReaderSettings().then((settings) => {
@@ -358,6 +478,10 @@ export default function ReaderScreen() {
 
   useEffect(() => {
     return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
       if (bookIdRef.current) {
         StorageService.saveReadingPosition(
           bookIdRef.current,
@@ -377,8 +501,16 @@ export default function ReaderScreen() {
 
   const handleToggleChrome = useCallback(() => {
     hapticSelection();
-    setIsChromeVisible((v) => !v);
-  }, []);
+    const next = !isChromeVisibleRef.current;
+    isChromeVisibleRef.current = next;
+    if (!next) {
+      hideReasonRef.current = 'manual';
+      clearAutoHideTimer();
+    } else {
+      scheduleAutoHide();
+    }
+    setIsChromeVisible(next);
+  }, [clearAutoHideTimer, scheduleAutoHide]);
 
   const handleChapterChange = useCallback(
     (index: number) => {
@@ -391,6 +523,8 @@ export default function ReaderScreen() {
       topParagraphRef.current = 0;
       setReadingProgress(0);
       lastScrollY.current = 0;
+      scrollAnchorYRef.current = 0;
+      scrollDirectionRef.current = null;
       flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
       if (currentBook) {
         StorageService.saveReadingPosition(
@@ -400,9 +534,11 @@ export default function ReaderScreen() {
           0
         );
       }
+      isChromeVisibleRef.current = true;
       setIsChromeVisible(true);
+      scheduleAutoHide();
     },
-    [bookChapters, currentBook, progressShared]
+    [bookChapters, currentBook, progressShared, scheduleAutoHide]
   );
 
   const clampFontSize = (val: number) =>
@@ -418,6 +554,7 @@ export default function ReaderScreen() {
 
   const handleFontSizeChange = (delta: number) => {
     hapticSelection();
+    scheduleAutoHide();
     const nextSize = clampFontSize(fontSize + delta);
     setFontSize(nextSize);
     StorageService.saveReaderSettings({ fontSize: nextSize });
@@ -524,13 +661,14 @@ export default function ReaderScreen() {
   const handleQuickBookmark = useCallback(() => {
     if (!currentChapter || currentChapter.paragraphs.length === 0) return;
     hapticSelection();
+    scheduleAutoHide();
     const idx = Math.min(
       Math.max(0, topParagraphRef.current),
       currentChapter.paragraphs.length - 1
     );
     const paraText = currentChapter.paragraphs[idx] || '';
     toggleParagraphBookmark(idx, paraText);
-  }, [currentChapter, toggleParagraphBookmark]);
+  }, [currentChapter, scheduleAutoHide, toggleParagraphBookmark]);
 
   const handleLongPressParagraph = useCallback((index: number, text: string) => {
     hapticImpact();
@@ -582,23 +720,62 @@ export default function ReaderScreen() {
       }
 
       const currentY = contentOffset.y;
-      if (
-        currentY > lastScrollY.current + 50 &&
-        currentY > 100 &&
-        isChromeVisibleRef.current
-      ) {
-        isChromeVisibleRef.current = false;
-        setIsChromeVisible(false);
-      } else if (
-        currentY < lastScrollY.current - 60 &&
-        !isChromeVisibleRef.current
-      ) {
-        isChromeVisibleRef.current = true;
-        setIsChromeVisible(true);
-      }
+      const prevY = lastScrollY.current;
       lastScrollY.current = currentY;
+
+      // Ignore rubber-band overscroll bounce at top/bottom edges
+      if (currentY < 0 || (total > 0 && currentY > total)) {
+        return;
+      }
+
+      const delta = currentY - prevY;
+      if (Math.abs(delta) < 0.5) return;
+
+      if (currentY <= 16) {
+        scrollAnchorYRef.current = currentY;
+        scrollDirectionRef.current = 'up';
+        if (!isChromeVisibleRef.current) {
+          isChromeVisibleRef.current = true;
+          setIsChromeVisible(true);
+        } else {
+          scheduleAutoHide();
+        }
+        return;
+      }
+
+      if (delta > 0) {
+        if (scrollDirectionRef.current !== 'down') {
+          scrollDirectionRef.current = 'down';
+          scrollAnchorYRef.current = prevY;
+        }
+        if (
+          currentY - scrollAnchorYRef.current > SCROLL_HIDE_THRESHOLD &&
+          currentY > 80 &&
+          isChromeVisibleRef.current
+        ) {
+          hideReasonRef.current = 'manual';
+          clearAutoHideTimer();
+          isChromeVisibleRef.current = false;
+          setIsChromeVisible(false);
+          scrollAnchorYRef.current = currentY;
+        }
+      } else {
+        if (scrollDirectionRef.current !== 'up') {
+          scrollDirectionRef.current = 'up';
+          scrollAnchorYRef.current = prevY;
+        }
+        if (scrollAnchorYRef.current - currentY > SCROLL_SHOW_THRESHOLD) {
+          scrollAnchorYRef.current = currentY;
+          if (!isChromeVisibleRef.current) {
+            isChromeVisibleRef.current = true;
+            setIsChromeVisible(true);
+          } else {
+            scheduleAutoHide();
+          }
+        }
+      }
     },
-    [progressShared]
+    [clearAutoHideTimer, progressShared, scheduleAutoHide]
   );
 
   const commitScrollProgress = useCallback(() => {
@@ -682,14 +859,14 @@ export default function ReaderScreen() {
   const chapterFooter = useMemo(
     () => (
       <View>
-        <View style={styles.bookEndMarkWrap}>
+        <Pressable onPress={handleToggleChrome} style={styles.bookEndMarkWrap}>
           <Text style={[styles.bookEndMark, { color: theme.borderStrong }]}>
             — ❖ —
           </Text>
           <Text style={[styles.bookmarkTipText, { color: theme.textMuted }]}>
             বুকমার্ক বা শেয়ার করতে যেকোনো অনুচ্ছেদে কিছুক্ষণ চেপে ধরুন
           </Text>
-        </View>
+        </Pressable>
 
         {nextChapter ? (
           <Pressable
@@ -795,7 +972,7 @@ export default function ReaderScreen() {
         </View>
       </View>
     ),
-    [theme, nextChapter, safeChapterIndex, handleChapterChange]
+    [theme, nextChapter, safeChapterIndex, handleChapterChange, handleToggleChrome]
   );
 
   const renderParagraph = useCallback(
@@ -960,6 +1137,10 @@ export default function ReaderScreen() {
           { top: insets.top + 8 },
           headerAnimatedStyle,
         ]}
+        accessibilityElementsHidden={!isChromeVisible}
+        importantForAccessibility={
+          isChromeVisible ? 'auto' : 'no-hide-descendants'
+        }
         pointerEvents={isChromeVisible ? 'auto' : 'none'}>
         <GlassSurface
           radius={22}
@@ -1075,6 +1256,10 @@ export default function ReaderScreen() {
           { bottom: Math.max(insets.bottom, 12) + 8 },
           pillAnimatedStyle,
         ]}
+        accessibilityElementsHidden={!isChromeVisible}
+        importantForAccessibility={
+          isChromeVisible ? 'auto' : 'no-hide-descendants'
+        }
         pointerEvents={isChromeVisible ? 'auto' : 'none'}>
         <GlassSurface
           radius={RADIUS.pill}
@@ -1118,6 +1303,7 @@ export default function ReaderScreen() {
                   key={tId}
                   onPress={() => {
                     hapticSelection();
+                    scheduleAutoHide();
                     setThemeMode(tId);
                   }}
                   accessibilityRole="button"

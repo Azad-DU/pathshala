@@ -14,7 +14,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text } from '@/components/ui/AppText';
 import { BrandLogo } from '@/components/ui/BrandLogo';
-import { ELEVATION, RADIUS } from '@/constants/design';
+import { RADIUS } from '@/constants/design';
 import { FONTS, toBanglaNumber } from '@/constants/Typography';
 import { usePathshalaTheme } from '@/context/ThemeContext';
 
@@ -27,7 +27,7 @@ export function AppLaunchSplash({ onFinish }: AppLaunchSplashProps) {
   const insets = useSafeAreaInsets();
   const finishedRef = useRef(false);
 
-  const appVersion = Constants.expoConfig?.version ?? '1.1.0';
+  const appVersion = Constants.expoConfig?.version ?? '1.1.1';
   const banglaVersion = toBanglaNumber(appVersion);
 
   const overlayOpacity = useSharedValue(1);
@@ -40,15 +40,12 @@ export function AppLaunchSplash({ onFinish }: AppLaunchSplashProps) {
   const innerHaloOpacity = useSharedValue(0);
 
   const emblemOpacity = useSharedValue(0);
-  const emblemScale = useSharedValue(0.74);
-  const emblemTranslateY = useSharedValue(16);
-  const sheenTranslateX = useSharedValue(-120);
+  const emblemScale = useSharedValue(0.84);
+  const emblemTranslateY = useSharedValue(14);
 
   const dividerOpacity = useSharedValue(0);
   const dividerScaleX = useSharedValue(0);
 
-  const titleOpacity = useSharedValue(0);
-  const titleTranslateY = useSharedValue(14);
   const subtitleOpacity = useSharedValue(0);
   const subtitleTranslateY = useSharedValue(10);
   const footerOpacity = useSharedValue(0);
@@ -77,8 +74,6 @@ export function AppLaunchSplash({ onFinish }: AppLaunchSplashProps) {
           emblemTranslateY.set(0);
           dividerOpacity.set(1);
           dividerScaleX.set(1);
-          titleOpacity.set(1);
-          titleTranslateY.set(0);
           subtitleOpacity.set(1);
           subtitleTranslateY.set(0);
           footerOpacity.set(1);
@@ -130,19 +125,13 @@ export function AppLaunchSplash({ onFinish }: AppLaunchSplashProps) {
           )
         );
 
-        // Spring emblem entrance + diagonal sheen sweep
-        emblemOpacity.set(withTiming(1, { duration: 280, easing: easeOut }));
+        // Spring wordmark entrance
+        emblemOpacity.set(withTiming(1, { duration: 320, easing: easeOut }));
         emblemScale.set(
-          withSpring(1, { damping: 16, stiffness: 160, mass: 0.85 })
+          withSpring(1, { damping: 18, stiffness: 165, mass: 0.85 })
         );
         emblemTranslateY.set(
-          withSpring(0, { damping: 16, stiffness: 160, mass: 0.85 })
-        );
-        sheenTranslateX.set(
-          withDelay(
-            360,
-            withTiming(120, { duration: 520, easing: Easing.inOut(Easing.ease) })
-          )
+          withSpring(0, { damping: 18, stiffness: 165, mass: 0.85 })
         );
 
         // Ornamental terracotta diamond divider
@@ -153,26 +142,19 @@ export function AppLaunchSplash({ onFinish }: AppLaunchSplashProps) {
           withDelay(180, withTiming(1, { duration: 380, easing: easeOut }))
         );
 
-        // Staggered editorial typography
-        titleOpacity.set(
-          withDelay(220, withTiming(1, { duration: 360, easing: easeOut }))
-        );
-        titleTranslateY.set(
-          withDelay(220, withTiming(0, { duration: 360, easing: easeOut }))
-        );
-
+        // Staggered editorial caption
         subtitleOpacity.set(
-          withDelay(320, withTiming(1, { duration: 360, easing: easeOut }))
+          withDelay(280, withTiming(1, { duration: 360, easing: easeOut }))
         );
         subtitleTranslateY.set(
-          withDelay(320, withTiming(0, { duration: 360, easing: easeOut }))
+          withDelay(280, withTiming(0, { duration: 360, easing: easeOut }))
         );
 
         footerOpacity.set(
-          withDelay(420, withTiming(1, { duration: 360, easing: easeOut }))
+          withDelay(380, withTiming(1, { duration: 360, easing: easeOut }))
         );
         footerTranslateY.set(
-          withDelay(420, withTiming(0, { duration: 360, easing: easeOut }))
+          withDelay(380, withTiming(0, { duration: 360, easing: easeOut }))
         );
 
         // Silky dissolve exit
@@ -220,11 +202,8 @@ export function AppLaunchSplash({ onFinish }: AppLaunchSplashProps) {
     outerHaloOpacity,
     outerHaloScale,
     overlayOpacity,
-    sheenTranslateX,
     subtitleOpacity,
     subtitleTranslateY,
-    titleOpacity,
-    titleTranslateY,
   ]);
 
   const overlayAnimStyle = useAnimatedStyle(() => ({
@@ -254,21 +233,9 @@ export function AppLaunchSplash({ onFinish }: AppLaunchSplashProps) {
     ],
   }));
 
-  const sheenAnimStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: sheenTranslateX.value },
-      { rotate: '-24deg' },
-    ],
-  }));
-
   const dividerAnimStyle = useAnimatedStyle(() => ({
     opacity: dividerOpacity.value,
     transform: [{ scaleX: dividerScaleX.value }],
-  }));
-
-  const titleAnimStyle = useAnimatedStyle(() => ({
-    opacity: titleOpacity.value,
-    transform: [{ translateY: titleTranslateY.value }],
   }));
 
   const subtitleAnimStyle = useAnimatedStyle(() => ({
@@ -282,20 +249,17 @@ export function AppLaunchSplash({ onFinish }: AppLaunchSplashProps) {
   }));
 
   const outerRingBg = isDark
-    ? 'rgba(228, 118, 77, 0.07)'
-    : 'rgba(185, 77, 37, 0.06)';
+    ? 'rgba(228, 118, 77, 0.06)'
+    : 'rgba(185, 77, 37, 0.05)';
   const outerRingBorder = isDark
-    ? 'rgba(228, 118, 77, 0.16)'
-    : 'rgba(185, 77, 37, 0.13)';
+    ? 'rgba(228, 118, 77, 0.14)'
+    : 'rgba(185, 77, 37, 0.12)';
   const innerRingBg = isDark
-    ? 'rgba(228, 118, 77, 0.11)'
-    : 'rgba(185, 77, 37, 0.09)';
+    ? 'rgba(228, 118, 77, 0.09)'
+    : 'rgba(185, 77, 37, 0.08)';
   const innerRingBorder = isDark
-    ? 'rgba(228, 118, 77, 0.24)'
-    : 'rgba(185, 77, 37, 0.19)';
-  const sheenColor = isDark
-    ? 'rgba(255, 255, 255, 0.16)'
-    : 'rgba(255, 255, 255, 0.48)';
+    ? 'rgba(228, 118, 77, 0.22)'
+    : 'rgba(185, 77, 37, 0.17)';
 
   return (
     <Animated.View
@@ -322,21 +286,8 @@ export function AppLaunchSplash({ onFinish }: AppLaunchSplashProps) {
             ]}
           />
 
-          <Animated.View
-            style={[styles.emblemClip, ELEVATION.e2, emblemAnimStyle]}>
-            <BrandLogo
-              size={96}
-              borderRadius={26}
-              borderColor={theme.borderStrong}
-            />
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.sheenStrip,
-                { backgroundColor: sheenColor },
-                sheenAnimStyle,
-              ]}
-            />
+          <Animated.View style={[styles.emblemWrap, emblemAnimStyle]}>
+            <BrandLogo width={252} />
           </Animated.View>
         </View>
 
@@ -361,18 +312,11 @@ export function AppLaunchSplash({ onFinish }: AppLaunchSplashProps) {
           />
         </Animated.View>
 
-        <View style={styles.titleBlock}>
-          <Animated.View style={titleAnimStyle}>
-            <Text style={[styles.brandTitle, { color: theme.textPrimary }]}>
-              পাঠশালা
-            </Text>
-          </Animated.View>
-          <Animated.View style={subtitleAnimStyle}>
-            <Text style={[styles.tagline, { color: theme.textSecondary }]}>
-              চিরায়ত বাংলা সাহিত্যের আসর
-            </Text>
-          </Animated.View>
-        </View>
+        <Animated.View style={subtitleAnimStyle}>
+          <Text style={[styles.tagline, { color: theme.textSecondary }]}>
+            চিরায়ত বাংলা সাহিত্যের আসর
+          </Text>
+        </Animated.View>
       </Animated.View>
 
       <Animated.View
@@ -415,47 +359,38 @@ const styles = StyleSheet.create({
   centerBlock: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 32,
+    paddingHorizontal: 24,
   },
   emblemStage: {
-    width: 168,
-    height: 168,
+    width: 312,
+    height: 164,
     alignItems: 'center',
     justifyContent: 'center',
   },
   outerHalo: {
     position: 'absolute',
-    width: 168,
-    height: 168,
-    borderRadius: 84,
+    width: 312,
+    height: 156,
+    borderRadius: 78,
     borderWidth: StyleSheet.hairlineWidth,
   },
   innerHalo: {
     position: 'absolute',
-    width: 128,
-    height: 128,
-    borderRadius: 64,
+    width: 274,
+    height: 132,
+    borderRadius: 66,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  emblemClip: {
-    width: 96,
-    height: 96,
-    borderRadius: 26,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  sheenStrip: {
-    position: 'absolute',
-    top: -32,
-    bottom: -32,
-    width: 28,
+  emblemWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dividerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 12,
-    marginBottom: 14,
+    marginTop: 8,
+    marginBottom: 12,
   },
   dividerLine: {
     width: 22,
@@ -467,15 +402,6 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 1.5,
     transform: [{ rotate: '45deg' }],
-  },
-  titleBlock: {
-    alignItems: 'center',
-    gap: 6,
-  },
-  brandTitle: {
-    fontFamily: FONTS.serifBold,
-    fontSize: 31,
-    textAlign: 'center',
   },
   tagline: {
     fontFamily: FONTS.serifMedium,

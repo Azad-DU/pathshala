@@ -1,5 +1,9 @@
 <div align="center">
-  <img src="assets/images/brand/logo.jpg" width="96" height="96" alt="পাঠশালা (Pathshala) logo" style="border-radius: 22px;" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/images/brand/logo-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/images/brand/logo-light.png" />
+    <img src="assets/images/brand/logo-light.png" width="240" alt="পাঠশালা (Pathshala) logo" />
+  </picture>
   <h1>পাঠশালা — Pathshala</h1>
   <p><strong>Offline Bengali Classic Literary Library &amp; Reader built with Expo &amp; React Native</strong></p>
 

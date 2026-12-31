@@ -3,6 +3,7 @@ import {
   Image,
   StyleSheet,
   View,
+  type ImageStyle,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -11,39 +12,55 @@ import { usePathshalaTheme } from '@/context/ThemeContext';
 const LOGO_LIGHT = require('@/assets/images/brand/logo-light.png');
 const LOGO_DARK = require('@/assets/images/brand/logo-dark.png');
 
+export const BRAND_LOGO_ASPECT_RATIO = 768 / 336;
+
 export interface BrandLogoProps {
-  size?: number;
-  borderRadius?: number;
-  borderColor?: string;
+  width?: number;
+  height?: number;
   style?: StyleProp<ViewStyle>;
+  imageStyle?: StyleProp<ImageStyle>;
+  accessibilityLabel?: string;
 }
 
 export function BrandLogo({
-  size = 40,
-  borderRadius = 12,
-  borderColor,
+  width,
+  height,
   style,
+  imageStyle,
+  accessibilityLabel = 'পাঠশালা — নির্মল বাংলা সাহিত্যের আসর',
 }: BrandLogoProps) {
-  const { theme, isDark } = usePathshalaTheme();
+  const { isDark } = usePathshalaTheme();
+
+  let resolvedWidth = width;
+  let resolvedHeight = height;
+
+  if (resolvedWidth != null && resolvedHeight == null) {
+    resolvedHeight = resolvedWidth / BRAND_LOGO_ASPECT_RATIO;
+  } else if (resolvedHeight != null && resolvedWidth == null) {
+    resolvedWidth = resolvedHeight * BRAND_LOGO_ASPECT_RATIO;
+  } else if (resolvedWidth == null && resolvedHeight == null) {
+    resolvedHeight = 48;
+    resolvedWidth = resolvedHeight * BRAND_LOGO_ASPECT_RATIO;
+  }
 
   return (
     <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={accessibilityLabel}
       style={[
         styles.frame,
         {
-          width: size,
-          height: size,
-          borderRadius,
-          borderColor: borderColor ?? theme.borderSubtle,
-          backgroundColor: isDark ? '#0F1411' : '#FAF8F3',
+          width: resolvedWidth,
+          height: resolvedHeight,
         },
         style,
       ]}>
       <Image
         source={isDark ? LOGO_DARK : LOGO_LIGHT}
-        resizeMode="cover"
+        resizeMode="contain"
         fadeDuration={0}
-        style={styles.image}
+        style={[styles.image, imageStyle]}
       />
     </View>
   );
@@ -51,8 +68,6 @@ export function BrandLogo({
 
 const styles = StyleSheet.create({
   frame: {
-    borderWidth: 1,
-    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },

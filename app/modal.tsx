@@ -42,7 +42,7 @@ export default function AboutModalScreen() {
   const { theme } = usePathshalaTheme();
   const layout = useResponsiveLayout();
 
-  const appVersion = Constants.expoConfig?.version ?? '1.1.0';
+  const appVersion = Constants.expoConfig?.version ?? '1.1.1';
   const banglaVersion = toBanglaNumber(appVersion);
 
   const writerCount = WRITERS.length;
@@ -148,10 +148,7 @@ export default function AboutModalScreen() {
         showsVerticalScrollIndicator={false}>
         {/* Brand Hero */}
         <View style={styles.brandHero}>
-          <BrandLogo size={72} borderRadius={20} style={[ELEVATION.e2, { marginBottom: 4 }]} />
-          <Text style={[styles.brandTitle, { color: theme.textPrimary }]}>
-            পাঠশালা
-          </Text>
+          <BrandLogo width={236} style={{ marginBottom: 6 }} />
           <Text style={[styles.brandSub, { color: theme.textSecondary }]}>
             চিরায়ত বাংলা সাহিত্যের নির্মল অফলাইন পাঠাগার
           </Text>
@@ -539,11 +536,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: SPACING.sm,
     gap: 6,
-  },
-  brandTitle: {
-    ...TYPOGRAPHY.display,
-    width: '100%',
-    textAlign: 'center',
   },
   brandSub: {
     ...TYPOGRAPHY.body,

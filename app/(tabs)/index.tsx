@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
+  ALL_BOOKS_META,
   ALL_QUOTES,
   LITERARY_TYPE_INFO,
   WRITERS,
@@ -71,6 +72,34 @@ const APPEARANCE_OPTIONS: {
 
 const TODAY_INDEX = Math.floor(Date.now() / (1000 * 60 * 60 * 24));
 
+function interleaveByWriter(books: BookMeta[]): BookMeta[] {
+  const buckets = new Map<string, BookMeta[]>();
+  for (const book of books) {
+    const key = book.writerId || book.author;
+    const list = buckets.get(key);
+    if (list) {
+      list.push(book);
+    } else {
+      buckets.set(key, [book]);
+    }
+  }
+  const queues = Array.from(buckets.values());
+  const mixed: BookMeta[] = [];
+  let round = 0;
+  let added = true;
+  while (added) {
+    added = false;
+    for (const queue of queues) {
+      if (round < queue.length) {
+        mixed.push(queue[round]);
+        added = true;
+      }
+    }
+    round++;
+  }
+  return mixed;
+}
+
 function VerticalShelfSeparator() {
   return <View style={{ height: SPACING.xl }} />;
 }
@@ -83,11 +112,8 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const blurTargetRef = useRef<ComponentRef<typeof BlurTargetView>>(null);
 
-  const defaultWriterId = WRITERS[0]?.id || 'bibhutibhushan';
-  const [selectedWriterId, setSelectedWriterId] =
-    useState<string>(defaultWriterId);
-  const [activeWriterId, setActiveWriterId] =
-    useState<string>(defaultWriterId);
+  const [selectedWriterId, setSelectedWriterId] = useState<string | null>(null);
+  const [activeWriterId, setActiveWriterId] = useState<string | null>(null);
   const [readingHistory, setReadingHistory] = useState<
     Record<string, ReadingHistory>
   >({});
@@ -115,21 +141,28 @@ export default function HomeScreen() {
     }, [setActiveBlurTarget])
   );
 
-  const handleSelectWriter = useCallback((writerId: string) => {
-    hapticSelection();
-    setSelectedWriterId(writerId);
-    startTransition(() => {
-      setActiveWriterId(writerId);
-    });
-  }, []);
+  const handleSelectWriter = useCallback(
+    (writerId: string) => {
+      hapticSelection();
+      const next = selectedWriterId === writerId ? null : writerId;
+      setSelectedWriterId(next);
+      startTransition(() => {
+        setActiveWriterId(next);
+      });
+    },
+    [selectedWriterId]
+  );
 
   const activeWriter = useMemo(
-    () => WRITERS.find((w) => w.id === activeWriterId) || WRITERS[0],
+    () =>
+      activeWriterId
+        ? WRITERS.find((w) => w.id === activeWriterId) ?? null
+        : null,
     [activeWriterId]
   );
 
-  const writerBooks = useMemo(
-    () => (activeWriter ? getBooksByWriter(activeWriter.id) : []),
+  const displayedBooks = useMemo(
+    () => (activeWriter ? getBooksByWriter(activeWriter.id) : ALL_BOOKS_META),
     [activeWriter]
   );
 
@@ -177,13 +210,16 @@ export default function HomeScreen() {
   const shelves = useMemo(() => {
     const out: { type: LiteraryType; books: BookMeta[] }[] = [];
     for (const litType of CATEGORY_ORDER) {
-      const books = writerBooks.filter((b) => b.literaryType === litType);
-      if (books.length > 0) {
-        out.push({ type: litType, books });
+      const matching = displayedBooks.filter((b) => b.literaryType === litType);
+      if (matching.length > 0) {
+        out.push({
+          type: litType,
+          books: activeWriter ? matching : interleaveByWriter(matching),
+        });
       }
     }
     return out;
-  }, [writerBooks]);
+  }, [displayedBooks, activeWriter]);
 
   const renderShelfSeparator = useCallback(
     () => <View style={{ width: layout.shelfGap }} />,
@@ -216,13 +252,16 @@ export default function HomeScreen() {
                   onPress={() => handleSelectWriter(w.id)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: isSelected }}
-                  accessibilityLabel={w.name}
+                  accessibilityLabel={
+                    isSelected ? `${w.name} — নির্বাচন বাতিল করুন` : w.name
+                  }
                   style={({ pressed }) => [
                     styles.writerChip,
                     isSelected
                       ? {
                           backgroundColor: theme.accentTerracotta,
                           borderColor: theme.accentTerracotta,
+                          paddingRight: 10,
                         }
                       : {
                           backgroundColor: theme.card,
@@ -278,6 +317,13 @@ export default function HomeScreen() {
                       {renderWithNotoNumbers(`${toBanglaNumber(totalWorks)}টি গ্রন্থ`)}
                     </Text>
                   </View>
+                  {isSelected ? (
+                    <Ionicons
+                      name="close-circle"
+                      size={17}
+                      color="rgba(255,255,255,0.88)"
+                    />
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -482,7 +528,7 @@ export default function HomeScreen() {
             onActionPress={() =>
               router.push({
                 pathname: '/browse',
-                params: { type, writer: activeWriter?.id },
+                params: activeWriter ? { type, writer: activeWriter.id } : { type },
               } as any)
             }
             style={{ paddingHorizontal: layout.horizontalPadding }}
@@ -520,7 +566,7 @@ export default function HomeScreen() {
     },
     [
       router,
-      activeWriter?.id,
+      activeWriter,
       readingHistory,
       layout.horizontalPadding,
       layout.shelfCardWidth,
@@ -537,7 +583,7 @@ export default function HomeScreen() {
       <BlurTargetView ref={blurTargetRef} style={styles.safeArea}>
         <FlatList
           data={shelves}
-          keyExtractor={(item) => `${activeWriter?.id || 'w'}-${item.type}`}
+          keyExtractor={(item) => `${activeWriter?.id ?? 'all'}-${item.type}`}
           renderItem={renderShelf}
           ListHeaderComponent={listHeader}
           ItemSeparatorComponent={VerticalShelfSeparator}
@@ -581,19 +627,10 @@ export default function HomeScreen() {
               },
             ]}>
             <View style={styles.headerLeft}>
-              <BrandLogo size={40} borderRadius={12} />
-              <View style={styles.brandTextWrap}>
-                <Text
-                  accessibilityRole="header"
-                  style={[styles.logoTitle, { color: theme.textPrimary }]}>
-                  পাঠশালা
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  style={[styles.logoSubtitle, { color: theme.textMuted }]}>
-                  নির্মল বাংলা সাহিত্যের আসর
-                </Text>
-              </View>
+              <BrandLogo
+                height={52}
+                accessibilityLabel="পাঠশালা — নির্মল বাংলা সাহিত্যের আসর"
+              />
             </View>
 
             <View style={styles.headerRight}>
@@ -762,20 +799,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     flex: 1,
-  },
-  brandTextWrap: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  logoTitle: {
-    ...TYPOGRAPHY.h2,
-    fontSize: 19,
-    lineHeight: 24,
-  },
-  logoSubtitle: {
-    fontSize: 11,
-    lineHeight: 15,
-    fontFamily: FONTS.sansMedium,
   },
   headerRight: {
     flexDirection: 'row',

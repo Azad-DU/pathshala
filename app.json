@@ -2,7 +2,7 @@
   "expo": {
     "name": "পাঠশালা",
     "slug": "pathshala",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "pathshala",
@@ -13,8 +13,10 @@
     "android": {
       "package": "com.pathshala.ebook",
       "adaptiveIcon": {
-        "backgroundColor": "#161D18",
-        "foregroundImage": "./assets/images/android-icon-foreground.png"
+        "backgroundColor": "#040F07",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -30,7 +32,12 @@
         {
           "image": "./assets/images/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#161D18"
+          "backgroundColor": "#FAF8F3",
+          "imageWidth": 220,
+          "dark": {
+            "image": "./assets/images/splash-icon-dark.png",
+            "backgroundColor": "#0E1310"
+          }
         }
       ],
       "expo-status-bar",
